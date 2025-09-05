@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="en">
+<table>
+    <tr valign="center">
+        <td><img src="{{ post.author.avatar(32) }}"></td>
+        <td>{{ post.author.username }} Posted {{ post.days_ago() }} days ago
+            ({{ post.time_stamp.strftime("%d-%B в %H-%M") }}): <br><span style="font-family: Arial;">{{ post.body }}</span></td>
+    </tr>
+</table>
+</html>

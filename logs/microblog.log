@@ -1,0 +1,32 @@
+2025-09-05 21:18:51,830 ERROR: Exception on /edit_profile [POST] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875]
+Traceback (most recent call last):
+  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 82, in edit_profile
+    if form.validate_on_submit():
+       ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask_wtf\form.py", line 86, in validate_on_submit
+    return self.is_submitted() and self.validate(extra_validators=extra_validators)
+                                   ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\form.py", line 330, in validate
+    return super().validate(extra)
+           ~~~~~~~~~~~~~~~~^^^^^^^
+  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\form.py", line 147, in validate
+    if not field.validate(self, extra):
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\fields\core.py", line 234, in validate
+    stop_validation = self._run_validation_chain(form, chain)
+  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\fields\core.py", line 254, in _run_validation_chain
+    validator(form, self)
+    ~~~~~~~~~^^^^^^^^^^^^
+TypeError: EditProfileForm.validate_username() takes 1 positional argument but 2 were given
+2025-09-05 21:22:08,567 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47]
+2025-09-05 21:22:32,637 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47]
+2025-09-05 21:25:26,633 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47]
