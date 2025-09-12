@@ -3,8 +3,11 @@
 <table>
     <tr valign="center">
         <td><img src="{{ post.author.avatar(32) }}"></td>
-        <td>{{ post.author.username }} Posted {{ post.days_ago() }} days ago
+
+        <td> <a href=" {{ url_for('user', username=post.author.username) }}" style="color: red;">{{ post.author.username }}</a> Posted {{ post.days_ago() }} days ago
             ({{ post.time_stamp.strftime("%d-%B в %H-%M") }}): <br><span style="font-family: Arial;">{{ post.body }}</span></td>
+<!--        <a href="{{ url_for('user', username=current_user.username) }}">Profile</a>-->
+
     </tr>
 </table>
 </html>

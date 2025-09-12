@@ -10,9 +10,21 @@ from hashlib import md5
 
 from app import db, login
 
+
+
+followers = sa.Table(
+    'followers',
+    db.metadata,
+    sa.Column('follower_id', sa.Integer, sa.ForeignKey('user.id'),
+              primary_key=True),
+    sa.Column('followed_id', sa.Integer, sa.ForeignKey('user.id'),
+              primary_key=True)
+)
+
 @login.user_loader
 def load_user(id):
     return db.session.get(User, int(id))
+
 
 class User(UserMixin, db.Model):
     id: so.Mapped[int] = so.mapped_column(primary_key=True)
@@ -22,6 +34,30 @@ class User(UserMixin, db.Model):
     posts: so.WriteOnlyMapped['Post'] = relationship(back_populates='author')
     about_me: so.Mapped[Optional[str]] = so.mapped_column(sa.String(140))
     last_seen: so.Mapped[Optional[datetime]] = so.mapped_column(index=True, default=lambda: datetime.now(timezone.utc))
+    following: so.WriteOnlyMapped['User'] = so.relationship(
+        secondary=followers, primaryjoin=(followers.c.follower_id == id),
+        secondaryjoin=(followers.c.followed_id == id),
+        back_populates='followers')
+    followers: so.WriteOnlyMapped['User'] = so.relationship(
+        secondary=followers, primaryjoin=(followers.c.followed_id == id),
+        secondaryjoin=(followers.c.follower_id == id),
+        back_populates='following')
+
+    def following_posts(self):
+        following = (
+            sa.select(Post).join(followers, followers.c.followed_id == Post.user_id).where(
+            followers.c.follower_id == self.id)
+
+        )
+        own = sa.select(Post).where(Post.user_id == self.id)
+        combined = following.union(own).subquery()
+        # union без .alias() — ORM связь не потеряется
+        stmt = (
+        sa.select(Post)
+        .join(combined, Post.id == combined.c.id)
+        .order_by(sa.desc(Post.time_stamp))
+    )
+        return stmt
 
     def set_password(self, password):
         self.password_hash = str(password)
@@ -34,10 +70,31 @@ class User(UserMixin, db.Model):
         digest = md5(self.email.lower().encode('utf-8')).hexdigest()
         return f'https://www.gravatar.com/avatar/{digest}?d=identicon&s={size}'
 
+    def follow(self, user):
+        if not self.is_following(user):
+            self.following.add(user)
+
+    def unfollow(self, user):
+        if self.is_following(user):
+            self.following.remove(user)
+
+    def is_following(self, user):
+        query = self.following.select().where(User.id == user.id)
+        return db.session.scalar(query) is not None
+
+    def followers_count(self):
+        query = sa.select(sa.func.count()).select_from(self.followers.select().subquery())
+        return db.session.scalar(query)
+
+    def following_count(self):
+        query = sa.select(sa.func.count()).select_from(self.following.select().subquery())
+        return db.session.scalar(query)
+
     def __repr__(self):
         # return ('<User> {} & <Password> {}>'.format(self.username, self.password_hash) if self.password_hash else
         # '<User {}>'.format(self.username))
         return '<User {}>'.format(self.username)
+
 
 class Post(db.Model):
     id: so.Mapped[int] = so.mapped_column(primary_key=True)

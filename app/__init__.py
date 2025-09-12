@@ -33,7 +33,7 @@ if not app.debug:
     #     mail_handler.setLevel(logging.ERROR)  # Зачем нада?? Проверить, что отправит сервис без этого пункта
     #     app.logger.addHandler(mail_handler)
 
-        # FileHandler
+    # FileHandler
         if not os.path.exists('logs'):
             os.mkdir('logs')
         file_handler = RotatingFileHandler('logs/microblog.log', maxBytes=10240,
@@ -45,8 +45,6 @@ if not app.debug:
 
         app.logger.setLevel(logging.INFO)  # Два раза setLevel? Warum?
         app.logger.info('Microblog startup')
-
-
 
 
 from app import routes, models, errors

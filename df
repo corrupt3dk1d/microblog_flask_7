@@ -1,0 +1,1683 @@
+[1mdiff --git a/.idea/microblog.iml b/.idea/microblog.iml[m
+[1mindex a936ec6..74d515a 100644[m
+[1m--- a/.idea/microblog.iml[m
+[1m+++ b/.idea/microblog.iml[m
+[36m@@ -4,7 +4,7 @@[m
+     <content url="file://$MODULE_DIR$">[m
+       <excludeFolder url="file://$MODULE_DIR$/venv" />[m
+     </content>[m
+[31m-    <orderEntry type="jdk" jdkName="Python 3.13 (microblog)" jdkType="Python SDK" />[m
+[32m+[m[32m    <orderEntry type="inheritedJdk" />[m
+     <orderEntry type="sourceFolder" forTests="false" />[m
+   </component>[m
+ </module>[m
+\ No newline at end of file[m
+[1mdiff --git a/.idea/misc.xml b/.idea/misc.xml[m
+[1mindex 7d2d449..b94c079 100644[m
+[1m--- a/.idea/misc.xml[m
+[1m+++ b/.idea/misc.xml[m
+[36m@@ -3,5 +3,8 @@[m
+   <component name="Black">[m
+     <option name="sdkName" value="Python 3.13 (microblog)" />[m
+   </component>[m
+[31m-  <component name="ProjectRootManager" version="2" project-jdk-name="Python 3.13 (microblog)" project-jdk-type="Python SDK" />[m
+[32m+[m[32m  <component name="ProjectRootManager" version="2" project-jdk-name="Python 3.12 (microblog)" project-jdk-type="Python SDK" />[m
+[32m+[m[32m  <component name="PyCharmProfessionalAdvertiser">[m
+[32m+[m[32m    <option name="shown" value="true" />[m
+[32m+[m[32m  </component>[m
+ </project>[m
+\ No newline at end of file[m
+[1mdiff --git a/app.db b/app.db[m
+[1mindex 2f4d106..1dc42ab 100644[m
+Binary files a/app.db and b/app.db differ
+[1mdiff --git a/app/__init__.py b/app/__init__.py[m
+[1mindex db9d2c4..1dfefab 100644[m
+[1m--- a/app/__init__.py[m
+[1m+++ b/app/__init__.py[m
+[36m@@ -33,7 +33,7 @@[m [mif not app.debug:[m
+     #     mail_handler.setLevel(logging.ERROR)  # Зачем нада?? Проверить, что отправит сервис без этого пункта[m
+     #     app.logger.addHandler(mail_handler)[m
+ [m
+[31m-        # FileHandler[m
+[32m+[m[32m    # FileHandler[m
+         if not os.path.exists('logs'):[m
+             os.mkdir('logs')[m
+         file_handler = RotatingFileHandler('logs/microblog.log', maxBytes=10240,[m
+[36m@@ -47,6 +47,4 @@[m [mif not app.debug:[m
+         app.logger.info('Microblog startup')[m
+ [m
+ [m
+[31m-[m
+[31m-[m
+ from app import routes, models, errors[m
+[1mdiff --git a/app/forms.py b/app/forms.py[m
+[1mindex 7d83c8e..beb9bae 100644[m
+[1m--- a/app/forms.py[m
+[1m+++ b/app/forms.py[m
+[36m@@ -43,3 +43,7 @@[m [mclass EditProfileForm(FlaskForm):[m
+         user = db.session.scalar(sa.select(User).where(User.username == self.username.data))  # почему self.username.data а не username.data??[m
+         if user and user.username != self.original_username:[m
+             raise ValidationError('Username already existed.')[m
+[32m+[m
+[32m+[m
+[32m+[m[32mclass EmptyForm(FlaskForm):[m
+[32m+[m[32m    submit = SubmitField()[m
+[1mdiff --git a/app/models.py b/app/models.py[m
+[1mindex 5f9f4df..ec8380c 100644[m
+[1m--- a/app/models.py[m
+[1m+++ b/app/models.py[m
+[36m@@ -10,10 +10,22 @@[m [mfrom hashlib import md5[m
+ [m
+ from app import db, login[m
+ [m
+[32m+[m
+[32m+[m
+[32m+[m[32mfollowers = sa.Table([m
+[32m+[m[32m    'followers',[m
+[32m+[m[32m    db.metadata,[m
+[32m+[m[32m    sa.Column('follower_id', sa.Integer, sa.ForeignKey('user.id'),[m
+[32m+[m[32m              primary_key=True),[m
+[32m+[m[32m    sa.Column('followed_id', sa.Integer, sa.ForeignKey('user.id'),[m
+[32m+[m[32m              primary_key=True)[m
+[32m+[m[32m)[m
+[32m+[m
+ @login.user_loader[m
+ def load_user(id):[m
+     return db.session.get(User, int(id))[m
+ [m
+[32m+[m
+ class User(UserMixin, db.Model):[m
+     id: so.Mapped[int] = so.mapped_column(primary_key=True)[m
+     username: so.Mapped[str] = so.mapped_column(sa.String(64), index=True, unique=True)[m
+[36m@@ -22,6 +34,30 @@[m [mclass User(UserMixin, db.Model):[m
+     posts: so.WriteOnlyMapped['Post'] = relationship(back_populates='author')[m
+     about_me: so.Mapped[Optional[str]] = so.mapped_column(sa.String(140))[m
+     last_seen: so.Mapped[Optional[datetime]] = so.mapped_column(index=True, default=lambda: datetime.now(timezone.utc))[m
+[32m+[m[32m    following: so.WriteOnlyMapped['User'] = so.relationship([m
+[32m+[m[32m        secondary=followers, primaryjoin=(followers.c.follower_id == id),[m
+[32m+[m[32m        secondaryjoin=(followers.c.followed_id == id),[m
+[32m+[m[32m        back_populates='followers')[m
+[32m+[m[32m    followers: so.WriteOnlyMapped['User'] = so.relationship([m
+[32m+[m[32m        secondary=followers, primaryjoin=(followers.c.followed_id == id),[m
+[32m+[m[32m        secondaryjoin=(followers.c.follower_id == id),[m
+[32m+[m[32m        back_populates='following')[m
+[32m+[m
+[32m+[m[32m    def following_posts(self):[m
+[32m+[m[32m        following = ([m
+[32m+[m[32m            sa.select(Post).join(followers, followers.c.followed_id == Post.user_id).where([m
+[32m+[m[32m            followers.c.follower_id == self.id)[m
+[32m+[m
+[32m+[m[32m        )[m
+[32m+[m[32m        own = sa.select(Post).where(Post.user_id == self.id)[m
+[32m+[m[32m        combined = following.union(own).subquery()[m
+[32m+[m[32m        # union без .alias() — ORM связь не потеряется[m
+[32m+[m[32m        stmt = ([m
+[32m+[m[32m        sa.select(Post)[m
+[32m+[m[32m        .join(combined, Post.id == combined.c.id)[m
+[32m+[m[32m        .order_by(sa.desc(Post.time_stamp))[m
+[32m+[m[32m    )[m
+[32m+[m[32m        return stmt[m
+ [m
+     def set_password(self, password):[m
+         self.password_hash = str(password)[m
+[36m@@ -34,11 +70,32 @@[m [mclass User(UserMixin, db.Model):[m
+         digest = md5(self.email.lower().encode('utf-8')).hexdigest()[m
+         return f'https://www.gravatar.com/avatar/{digest}?d=identicon&s={size}'[m
+ [m
+[32m+[m[32m    def follow(self, user):[m
+[32m+[m[32m        if not self.is_following(user):[m
+[32m+[m[32m            self.following.add(user)[m
+[32m+[m
+[32m+[m[32m    def unfollow(self, user):[m
+[32m+[m[32m        if self.is_following(user):[m
+[32m+[m[32m            self.following.remove(user)[m
+[32m+[m
+[32m+[m[32m    def is_following(self, user):[m
+[32m+[m[32m        query = self.following.select().where(User.id == user.id)[m
+[32m+[m[32m        return db.session.scalar(query) is not None[m
+[32m+[m
+[32m+[m[32m    def followers_count(self):[m
+[32m+[m[32m        query = sa.select(sa.func.count()).select_from(self.followers.select().subquery())[m
+[32m+[m[32m        return db.session.scalar(query)[m
+[32m+[m
+[32m+[m[32m    def following_count(self):[m
+[32m+[m[32m        query = sa.select(sa.func.count()).select_from(self.following.select().subquery())[m
+[32m+[m[32m        return db.session.scalar(query)[m
+[32m+[m
+     def __repr__(self):[m
+         # return ('<User> {} & <Password> {}>'.format(self.username, self.password_hash) if self.password_hash else[m
+         # '<User {}>'.format(self.username))[m
+         return '<User {}>'.format(self.username)[m
+ [m
+[32m+[m
+ class Post(db.Model):[m
+     id: so.Mapped[int] = so.mapped_column(primary_key=True)[m
+     body: so.Mapped[str] = so.mapped_column(sa.String(256))[m
+[1mdiff --git a/app/routes.py b/app/routes.py[m
+[1mindex cf42617..3af2705 100644[m
+[1m--- a/app/routes.py[m
+[1m+++ b/app/routes.py[m
+[36m@@ -2,90 +2,134 @@[m [mfrom flask_login import current_user, login_user, logout_user, login_required[m
+ from app import app, db[m
+ from flask import render_template, flash, redirect, url_for, request[m
+ from urllib.parse import urlsplit[m
+[31m-from app.forms import LoginForm, RegistrationForm, EditProfileForm[m
+[32m+[m[32mfrom app.forms import LoginForm, RegistrationForm, EditProfileForm, EmptyForm[m
+ from app.models import User, Post[m
+ import sqlalchemy as sa[m
+ from datetime import datetime, timezone[m
+ [m
+[32m+[m
+ @app.route('/')[m
+ @app.route('/index')[m
+ @login_required[m
+ def index():[m
+[31m-  posts = db.session.scalars(sa.select(Post)).all()[m
+[31m-  return render_template('index.html', title='Home', posts=posts)[m
+[32m+[m[32m    user = current_user[m
+[32m+[m[32m    posts = db.session.scalars(user.following_posts()).all()[m
+[32m+[m[32m    return render_template('index.html', title='Home', posts=posts)[m
+[32m+[m
+ [m
+ @app.route('/login', methods=['GET', 'POST'])[m
+ def login():[m
+[31m-  if current_user.is_authenticated:[m
+[31m-    return redirect(url_for('index'))[m
+[31m-  form = LoginForm()[m
+[31m-  if form.validate_on_submit():[m
+[31m-    user = db.session.scalar([m
+[31m-    sa.select(User).where(User.username == form.username.data))[m
+[31m-    if user is None:[m
+[31m-      flash('Invalid username')[m
+[31m-      return redirect(url_for('login'))[m
+[31m-    if not user.check_password(form.password.data):[m
+[31m-      flash(f'Password is incorrect')[m
+[31m-      flash(f'Idiot. Password for user {user.username} is {user.password_hash}')[m
+[31m-      return redirect(url_for('login'))[m
+[31m-    login_user(user, remember=form.remember_me.data)[m
+[31m-    next_page = request.args.get('next')[m
+[31m-    if not next_page or urlsplit(next_page).netloc != '':[m
+[31m-      next_page = url_for('index')[m
+[31m-    return redirect(next_page)[m
+[31m-[m
+[31m-  return render_template('login.html', title='Sign In', form=form)[m
+[32m+[m[32m    if current_user.is_authenticated:[m
+[32m+[m[32m        return redirect(url_for('index'))[m
+[32m+[m[32m    form = LoginForm()[m
+[32m+[m[32m    if form.validate_on_submit():[m
+[32m+[m[32m        user = db.session.scalar([m
+[32m+[m[32m            sa.select(User).where(User.username == form.username.data))[m
+[32m+[m[32m        if user is None:[m
+[32m+[m[32m            flash('Invalid username')[m
+[32m+[m[32m            return redirect(url_for('login'))[m
+[32m+[m[32m        if not user.check_password(form.password.data):[m
+[32m+[m[32m            flash(f'Password is incorrect')[m
+[32m+[m[32m            flash(f'Idiot. Password for user {user.username} is {user.password_hash}')[m
+[32m+[m[32m            return redirect(url_for('login'))[m
+[32m+[m[32m        login_user(user, remember=form.remember_me.data)[m
+[32m+[m[32m        next_page = request.args.get('next')[m
+[32m+[m[32m        if not next_page or urlsplit(next_page).netloc != '':[m
+[32m+[m[32m            next_page = url_for('index')[m
+[32m+[m[32m        return redirect(next_page)[m
+[32m+[m
+[32m+[m[32m    return render_template('login.html', title='Sign In', form=form)[m
+[32m+[m
+ [m
+ @app.route('/logout')[m
+ def logout():[m
+[31m-  logout_user()[m
+[31m-  return redirect(url_for('index'))[m
+[32m+[m[32m    logout_user()[m
+[32m+[m[32m    return redirect(url_for('index'))[m
+[32m+[m
+ [m
+ @app.route('/register', methods=['GET', 'POST'])[m
+ def register():[m
+[31m-  if current_user.is_authenticated:[m
+[31m-    return redirect(url_for('index'))[m
+[31m-  form = RegistrationForm()[m
+[31m-  if form.validate_on_submit():[m
+[31m-    user = User(username=form.username.data, email=form.email.data)[m
+[31m-    user.set_password(form.password.data)[m
+[31m-    db.session.add(user)[m
+[31m-    db.session.commit()[m
+[31m-    flash('Congratulation, you are registred.')[m
+[31m-    return redirect(url_for('login'))[m
+[31m-  return render_template('register.html', title='Register', form=form)[m
+[32m+[m[32m    if current_user.is_authenticated:[m
+[32m+[m[32m        return redirect(url_for('index'))[m
+[32m+[m[32m    form = RegistrationForm()[m
+[32m+[m[32m    if form.validate_on_submit():[m
+[32m+[m[32m        user = User(username=form.username.data, email=form.email.data)[m
+[32m+[m[32m        user.set_password(form.password.data)[m
+[32m+[m[32m        db.session.add(user)[m
+[32m+[m[32m        db.session.commit()[m
+[32m+[m[32m        flash('Congratulation, you are registred.')[m
+[32m+[m[32m        return redirect(url_for('login'))[m
+[32m+[m[32m    return render_template('register.html', title='Register', form=form)[m
+ [m
+ [m
+ @app.route('/user/<username>')[m
+ @login_required[m
+ def user(username):[m
+[31m-  user = db.first_or_404(sa.select(User).where(User.username == username))[m
+[31m-  posts = [][m
+[31m-  post_query = db.session.query(Post)[m
+[31m-  if post_query.count():[m
+[31m-    ## posts = db.session.scalars(post_query.filter(Post.author.username == username)).all()  Ошибка, т.к автора и юзернейма нету у NoneType[m
+[31m-    posts = post_query.where(Post.author.username == username).all()[m
+[31m-  return render_template('user.html', user=user, posts=posts)[m
+[32m+[m[32m    form = EmptyForm()[m
+[32m+[m[32m    user = db.first_or_404(sa.select(User).where(User.username == username))[m
+[32m+[m
+[32m+[m[32m    stmt = sa.select(Post).join(Post.author).where(User.username == username).order_by(Post.time_stamp.desc())[m
+[32m+[m[32m    # print('!!!!!!!!!!!!!!!!!@#!@$!@#!@#!@#!@#!@#posts =',db.session.scalars(stmt).all())[m
+[32m+[m[32m    return render_template('user.html', user=user, posts=db.session.scalars(stmt).all(), form=form)[m
+ [m
+ [m
+ @app.before_request[m
+ def before_request():[m
+[31m-  if current_user.is_authenticated:[m
+[31m-    current_user.last_seen = datetime.now(timezone.utc)[m
+[31m-    db.session.commit()[m
+[32m+[m[32m    if current_user.is_authenticated:[m
+[32m+[m[32m        current_user.last_seen = datetime.now(timezone.utc)[m
+[32m+[m[32m        db.session.commit()[m
+ [m
+ [m
+ @app.route('/edit_profile', methods=['GET', 'POST'])[m
+ def edit_profile():[m
+[31m-  form = EditProfileForm(current_user.username)[m
+[31m-  if form.validate_on_submit():[m
+[31m-    current_user.username = form.username.data[m
+[31m-    current_user.about_me = form.about_me.data[m
+[31m-    db.session.commit()[m
+[31m-    flash('Your changes have been saved.')[m
+[31m-    return redirect(url_for('edit_profile'))[m
+[31m-  elif request.method == 'GET':[m
+[31m-    form.username.data = current_user.username[m
+[31m-    form.about_me.data = current_user.about_me[m
+[31m-  return render_template('edit_profile.html', form=form)[m
+\ No newline at end of file[m
+[32m+[m[32m    form = EditProfileForm(current_user.username)[m
+[32m+[m[32m    if form.validate_on_submit():[m
+[32m+[m[32m        current_user.username = form.username.data[m
+[32m+[m[32m        current_user.about_me = form.about_me.data[m
+[32m+[m[32m        db.session.commit()[m
+[32m+[m[32m        flash('Your changes have been saved.')[m
+[32m+[m[32m        return redirect(url_for('edit_profile'))[m
+[32m+[m[32m    elif request.method == 'GET':[m
+[32m+[m[32m        form.username.data = current_user.username[m
+[32m+[m[32m        form.about_me.data = current_user.about_me[m
+[32m+[m[32m    return render_template('edit_profile.html', form=form)[m
+[32m+[m
+[32m+[m
+[32m+[m[32m@app.route('/follow/<username>', methods=['POST'])[m
+[32m+[m[32m@login_required[m
+[32m+[m[32mdef follow(username):[m
+[32m+[m[32m    form = EmptyForm()[m
+[32m+[m[32m    if form.validate_on_submit():[m
+[32m+[m[32m        user = db.session.scalar(sa.select(User).where(User.username == username))[m
+[32m+[m[32m        if user is None:[m
+[32m+[m[32m            flash('user is not found')[m
+[32m+[m[32m            return redirect(url_for('index'))[m
+[32m+[m[32m        if user.username == current_user.username:[m
+[32m+[m[32m            flash("You can't to subscribe yourself")[m
+[32m+[m[32m            return redirect(url_for('user', username=current_user.username))[m
+[32m+[m[32m        current_user.follow(user)[m
+[32m+[m[32m        db.session.commit()[m
+[32m+[m[32m        flash('You subscribed!')[m
+[32m+[m[32m        return redirect(url_for('user', username=user.username))[m
+[32m+[m[32m    else:[m
+[32m+[m[32m        return redirect(url_for('index'))[m
+[32m+[m
+[32m+[m
+[32m+[m[32m@app.route('/unfollow/<username>', methods=['POST'])[m
+[32m+[m[32m@login_required[m
+[32m+[m[32mdef unfollow(username):[m
+[32m+[m[32m    form = EmptyForm()[m
+[32m+[m[32m    if form.validate_on_submit():[m
+[32m+[m[32m        user = db.session.scalar(sa.select(User).where(User.username == username))[m
+[32m+[m[32m        if user is None:[m
+[32m+[m[32m            flash('User in not found')[m
+[32m+[m[32m            return redirect(url_for('index'))[m
+[32m+[m[32m        if user == current_user:[m
+[32m+[m[32m            flash('You can not unfollow yourself')[m
+[32m+[m[32m            return redirect(url_for('user', username=current_user.username))[m
+[32m+[m[32m        current_user.unfollow(user)[m
+[32m+[m[32m        db.session.commit()[m
+[32m+[m[32m        flash('Unfollowed succeed.')[m
+[32m+[m[32m        return redirect(url_for('user', username=user.username))[m
+[32m+[m[32m    else:[m
+[32m+[m[32m        return redirect(url_for('index'))[m
+[1mdiff --git a/app/templates/_post.html b/app/templates/_post.html[m
+[1mindex effa0d0..73f22c3 100644[m
+[1m--- a/app/templates/_post.html[m
+[1m+++ b/app/templates/_post.html[m
+[36m@@ -3,8 +3,11 @@[m
+ <table>[m
+     <tr valign="center">[m
+         <td><img src="{{ post.author.avatar(32) }}"></td>[m
+[31m-        <td>{{ post.author.username }} Posted {{ post.days_ago() }} days ago[m
+[32m+[m
+[32m+[m[32m        <td> <a href=" {{ url_for('user', username=post.author.username) }}" style="color: red;">{{ post.author.username }}</a> Posted {{ post.days_ago() }} days ago[m
+             ({{ post.time_stamp.strftime("%d-%B в %H-%M") }}): <br><span style="font-family: Arial;">{{ post.body }}</span></td>[m
+[32m+[m[32m<!--        <a href="{{ url_for('user', username=current_user.username) }}">Profile</a>-->[m
+[32m+[m
+     </tr>[m
+ </table>[m
+ </html>[m
+\ No newline at end of file[m
+[1mdiff --git a/app/templates/user.html b/app/templates/user.html[m
+[1mindex 93c9895..0114b78 100644[m
+[1m--- a/app/templates/user.html[m
+[1m+++ b/app/templates/user.html[m
+[36m@@ -6,14 +6,28 @@[m
+   <table>[m
+       <tr valign="top">[m
+           <td><img src="{{ user.avatar(128) }}"></td>[m
+[31m-          <td><h2 style="color: rgba(0, 255, 0);background-color: rgba(30, 50, 10);font-family: verdana;">[m
+[32m+[m[32m          <td><h2 style="color: brown;font-family: verdana;">[m
+             User: {{ user.username.capitalize() }}</h2></td>[m
+ [m
+       </tr>[m
+       {% if user.about_me %}<p>{{ user.about_me }}</p>{% endif %}[m
+       {% if user.last_seen %}<p>Last seen on: {{ user.last_seen.strftime('%d of %B').lstrip('0') }}</p>{% endif %}[m
+       {% if user == current_user %}[m
+[31m-      <p><a href="{{ url_for('edit_profile') }}">Edit Profile</a></p>{% endif %}[m
+[32m+[m[32m      <p><a href="{{ url_for('edit_profile') }}">Edit Profile</a></p>[m
+[32m+[m[32m      {% elif not current_user.is_following(user) %}[m
+[32m+[m[32m      <p><form action="{{ url_for('follow', username=user.username) }}" method="post">[m
+[32m+[m[32m            {{ form.hidden_tag() }}[m
+[32m+[m[32m            {{ form.submit(Value='Follow') }}[m
+[32m+[m[32m        </form></p>[m
+[32m+[m[32m      {% else %}[m
+[32m+[m[32m      <p>[m
+[32m+[m[32m          <form action="{{ url_for('unfollow', username=user.username)}}" method="post">[m
+[32m+[m[32m            {{ form.hidden_tag() }}[m
+[32m+[m[32m            {{ form.submit(Value='Unfollow') }}[m
+[32m+[m[32m  </form>[m
+[32m+[m[32m      </p>[m
+[32m+[m[32m      {% endif %}[m
+[32m+[m
+   </table>[m
+ [m
+   <hr>[m
+[1mdiff --git a/logs/microblog.log b/logs/microblog.log[m
+[1mindex ad6d1fe..8d1b7e3 100644[m
+[1m--- a/logs/microblog.log[m
+[1m+++ b/logs/microblog.log[m
+[36m@@ -1,32 +1,46 @@[m
+[31m-2025-09-05 21:18:51,830 ERROR: Exception on /edit_profile [POST] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[32m+[m[32m2025-09-12 16:24:54,228 ERROR: Exception on /index [GET] [in C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+ Traceback (most recent call last):[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+     response = self.full_dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+[32m+[m[32m               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+     rv = self.handle_user_exception(e)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+     rv = self.dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+     return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 82, in edit_profile[m
+[31m-    if form.validate_on_submit():[m
+[31m-       ~~~~~~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask_wtf\form.py", line 86, in validate_on_submit[m
+[31m-    return self.is_submitted() and self.validate(extra_validators=extra_validators)[m
+[31m-                                   ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\form.py", line 330, in validate[m
+[31m-    return super().validate(extra)[m
+[31m-           ~~~~~~~~~~~~~~~~^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\form.py", line 147, in validate[m
+[31m-    if not field.validate(self, extra):[m
+[31m-           ~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\fields\core.py", line 234, in validate[m
+[31m-    stop_validation = self._run_validation_chain(form, chain)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\fields\core.py", line 254, in _run_validation_chain[m
+[31m-    validator(form, self)[m
+[31m-    ~~~~~~~~~^^^^^^^^^^^^[m
+[31m-TypeError: EditProfileForm.validate_username() takes 1 positional argument but 2 were given[m
+[31m-2025-09-05 21:22:08,567 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 21:22:32,637 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 21:25:26,633 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask_login\utils.py", line 290, in decorated_view[m
+[32m+[m[32m    return current_app.ensure_sync(func)(*args, **kwargs)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\routes.py", line 17, in index[m
+[32m+[m[32m    return render_template('index.html', title='Home', posts=posts)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\templating.py", line 150, in render_template[m
+[32m+[m[32m    return _render(app, template, context)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\templating.py", line 131, in _render[m
+[32m+[m[32m    rv = template.render(context)[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 1295, in render[m
+[32m+[m[32m    self.environment.handle_exception()[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception[m
+[32m+[m[32m    raise rewrite_traceback_stack(source=source)[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\index.html", line 1, in top-level template code[m
+[32m+[m[32m    {% extends "base.html" %}[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\base.html", line 35, in top-level template code[m
+[32m+[m[32m    {% block content %}{% endblock %}[m
+[32m+[m[32m    ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\index.html", line 6, in block 'content'[m
+[32m+[m[32m    {% include "_post.html" %}[m
+[32m+[m[32m    ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception[m
+[32m+[m[32m    raise rewrite_traceback_stack(source=source)[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\_post.html", line 6, in template[m
+[32m+[m[32m    <td><a href=" {{ url_for(f'/user/{post.author.username}')}}"{{ post.author.username }}></a> Posted {{ post.days_ago() }} days ago[m
+[32m+[m[32m    ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32mjinja2.exceptions.TemplateSyntaxError: expected token ',', got 'string'[m
+[32m+[m[32m2025-09-12 18:28:29,643 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-12 18:36:02,415 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[1mdiff --git a/logs/microblog.log.1 b/logs/microblog.log.1[m
+[1mindex 54cd0d8..27ec181 100644[m
+[1m--- a/logs/microblog.log.1[m
+[1m+++ b/logs/microblog.log.1[m
+[36m@@ -1,159 +1,102 @@[m
+[31m-2025-09-05 20:53:17,787 ERROR: Exception on /edit_profile [GET] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[32m+[m[32m2025-09-10 15:13:44,282 ERROR: Exception on /user/lol [GET] [in C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+ Traceback (most recent call last):[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+     response = self.full_dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+[32m+[m[32m               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+     rv = self.handle_user_exception(e)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+     rv = self.dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+     return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 81, in edit_profile[m
+[31m-    form = EditProfileForm(current_user.username)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\form.py", line 209, in __call__[m
+[31m-    return type.__call__(cls, *args, **kwargs)[m
+[31m-           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\forms.py", line 39, in __init__[m
+[31m-    super.__init__(*args, **kwargs)[m
+[31m-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^[m
+[31m-TypeError: descriptor '__init__' of 'super' object needs an argument[m
+[31m-2025-09-05 20:54:15,507 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 20:54:31,987 ERROR: Exception on /edit_profile [POST] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[31m-Traceback (most recent call last):[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1961, in _exec_single_context[m
+[31m-    self.dialect.do_execute([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        cursor, str_statement, effective_parameters, context[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\default.py", line 944, in do_execute[m
+[31m-    cursor.execute(statement, parameters)[m
+[31m-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-sqlite3.IntegrityError: UNIQUE constraint failed: user.username[m
+[31m-[m
+[31m-The above exception was the direct cause of the following exception:[m
+[31m-[m
+[31m-Traceback (most recent call last):[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+[31m-    response = self.full_dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+[31m-    rv = self.handle_user_exception(e)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+[31m-    rv = self.dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+[31m-    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 85, in edit_profile[m
+[31m-    db.session.commit()[m
+[31m-    ~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\scoping.py", line 599, in commit[m
+[31m-    return self._proxied.commit()[m
+[31m-           ~~~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2032, in commit[m
+[31m-    trans.commit(_to_root=True)[m
+[31m-    ~~~~~~~~~~~~^^^^^^^^^^^^^^^[m
+[31m-  File "<string>", line 2, in commit[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 137, in _go[m
+[31m-    ret_value = fn(self, *arg, **kw)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 1313, in commit[m
+[31m-    self._prepare_impl()[m
+[31m-    ~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "<string>", line 2, in _prepare_impl[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 137, in _go[m
+[31m-    ret_value = fn(self, *arg, **kw)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 1288, in _prepare_impl[m
+[31m-    self.session.flush()[m
+[31m-    ~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4345, in flush[m
+[31m-    self._flush(objects)[m
+[31m-    ~~~~~~~~~~~^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4480, in _flush[m
+[31m-    with util.safe_reraise():[m
+[31m-         ~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 224, in __exit__[m
+[31m-    raise exc_value.with_traceback(exc_tb)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4441, in _flush[m
+[31m-    flush_context.execute()[m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\unitofwork.py", line 466, in execute[m
+[31m-    rec.execute(self)[m
+[31m-    ~~~~~~~~~~~^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\unitofwork.py", line 642, in execute[m
+[31m-    util.preloaded.orm_persistence.save_obj([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        self.mapper,[m
+[31m-        ^^^^^^^^^^^^[m
+[31m-        uow.states_for_mapper_hierarchy(self.mapper, False, False),[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-        uow,[m
+[31m-        ^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\persistence.py", line 85, in save_obj[m
+[31m-    _emit_update_statements([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        base_mapper,[m
+[31m-        ^^^^^^^^^^^^[m
+[31m-    ...<3 lines>...[m
+[31m-        update,[m
+[31m-        ^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\persistence.py", line 912, in _emit_update_statements[m
+[31m-    c = connection.execute([m
+[31m-        statement, multiparams, execution_options=execution_options[m
+[31m-    )[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1413, in execute[m
+[31m-    return meth([m
+[31m-        self,[m
+[31m-        distilled_parameters,[m
+[31m-        execution_options or NO_OPTIONS,[m
+[31m-    )[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\sql\elements.py", line 526, in _execute_on_connection[m
+[31m-    return connection._execute_clauseelement([m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        self, distilled_params, execution_options[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1635, in _execute_clauseelement[m
+[31m-    ret = self._execute_context([m
+[31m-        dialect,[m
+[31m-    ...<8 lines>...[m
+[31m-        cache_hit=cache_hit,[m
+[31m-    )[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1840, in _execute_context[m
+[31m-    return self._exec_single_context([m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        dialect, context, statement, parameters[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1980, in _exec_single_context[m
+[31m-    self._handle_dbapi_exception([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        e, str_statement, effective_parameters, cursor, context[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2349, in _handle_dbapi_exception[m
+[31m-    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1961, in _exec_single_context[m
+[31m-    self.dialect.do_execute([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        cursor, str_statement, effective_parameters, context[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\default.py", line 944, in do_execute[m
+[31m-    cursor.execute(statement, parameters)[m
+[31m-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) UNIQUE constraint failed: user.username[m
+[31m-[SQL: UPDATE user SET username=? WHERE user.id = ?][m
+[31m-[parameters: ('syka', 8)][m
+[31m-(Background on this error at: https://sqlalche.me/e/20/gkpj)[m
+[31m-2025-09-05 21:00:37,349 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 21:01:31,177 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 21:18:44,884 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask_login\utils.py", line 290, in decorated_view[m
+[32m+[m[32m    return current_app.ensure_sync(func)(*args, **kwargs)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\routes.py", line 70, in user[m
+[32m+[m[32m    return render_template('user.html', user=user, posts=db.session.scalars(stmt).all())[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\templating.py", line 150, in render_template[m
+[32m+[m[32m    return _render(app, template, context)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\templating.py", line 131, in _render[m
+[32m+[m[32m    rv = template.render(context)[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 1295, in render[m
+[32m+[m[32m    self.environment.handle_exception()[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception[m
+[32m+[m[32m    raise rewrite_traceback_stack(source=source)[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\user.html", line 3, in top-level template code[m
+[32m+[m[32m    {% extends "base.html" %}[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\base.html", line 35, in top-level template code[m
+[32m+[m[32m    {% block content %}{% endblock %}[m
+[32m+[m[32m    ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\user.html", line 21, in block 'content'[m
+[32m+[m[32m    {% include '_post.html' %}[m
+[32m+[m[32m    ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\_post.html", line 5, in top-level template code[m
+[32m+[m[32m    <td><img src="{{ post.author.avatar(32) }}"></td>[m
+[32m+[m[32m    ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 490, in getattr[m
+[32m+[m[32m    return getattr(obj, attribute)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32mjinja2.exceptions.UndefinedError: 'bool object' has no attribute 'author'[m
+[32m+[m[32m2025-09-10 15:18:10,422 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 15:21:09,758 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 17:08:52,806 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 17:11:18,451 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 17:12:07,396 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 18:43:02,602 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 18:45:17,168 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 18:47:08,876 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 18:47:33,329 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 19:53:40,609 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 20:05:39,427 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 20:13:09,465 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 20:27:45,018 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 20:30:17,305 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 20:31:06,286 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 20:31:44,995 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 20:36:48,592 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:10:12,964 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:10:32,159 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:10:45,307 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:10:47,838 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:10:49,591 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:11:22,086 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:11:26,114 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:11:27,886 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:11:29,695 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:11:31,466 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:11:39,472 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:11:44,632 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:11:49,246 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:11:52,973 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:11:56,772 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:11:59,031 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:12:01,001 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:12:02,690 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:12:06,569 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:12:09,298 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:15:43,161 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:16:36,453 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:16:40,696 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:16:45,395 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:21:23,603 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:36:59,061 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:38:39,807 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:45:13,061 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:46:01,281 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:46:28,180 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:46:48,169 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:49:36,862 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:50:07,261 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:53:57,169 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 21:55:09,621 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 22:09:26,456 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 22:12:43,351 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-10 22:12:48,900 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-12 16:19:57,278 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-12 16:24:46,486 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[1mdiff --git a/logs/microblog.log.2 b/logs/microblog.log.2[m
+[1mindex 2a33f67..a6dc759 100644[m
+[1m--- a/logs/microblog.log.2[m
+[1m+++ b/logs/microblog.log.2[m
+[36m@@ -1,158 +1,125 @@[m
+[31m-2025-09-05 20:44:24,651 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 20:44:33,419 ERROR: Exception on /edit_profile [POST] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[32m+[m[32m2025-09-09 20:44:29,868 ERROR: Exception on /index [GET] [in C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+ Traceback (most recent call last):[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1961, in _exec_single_context[m
+[31m-    self.dialect.do_execute([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        cursor, str_statement, effective_parameters, context[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\default.py", line 944, in do_execute[m
+[31m-    cursor.execute(statement, parameters)[m
+[31m-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-sqlite3.IntegrityError: UNIQUE constraint failed: user.username[m
+[31m-[m
+[31m-The above exception was the direct cause of the following exception:[m
+[31m-[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+[32m+[m[32m    response = self.full_dispatch_request()[m
+[32m+[m[32m               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+[32m+[m[32m    rv = self.handle_user_exception(e)[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+[32m+[m[32m    rv = self.dispatch_request()[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+[32m+[m[32m    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask_login\utils.py", line 290, in decorated_view[m
+[32m+[m[32m    return current_app.ensure_sync(func)(*args, **kwargs)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\routes.py", line 17, in index[m
+[32m+[m[32m    return render_template('index.html', title='Home', posts=posts)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\templating.py", line 150, in render_template[m
+[32m+[m[32m    return _render(app, template, context)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\templating.py", line 131, in _render[m
+[32m+[m[32m    rv = template.render(context)[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 1295, in render[m
+[32m+[m[32m    self.environment.handle_exception()[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception[m
+[32m+[m[32m    raise rewrite_traceback_stack(source=source)[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\index.html", line 1, in top-level template code[m
+[32m+[m[32m    {% extends "base.html" %}[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\base.html", line 35, in top-level template code[m
+[32m+[m[32m    {% block content %}{% endblock %}[m
+[32m+[m[32m    ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\index.html", line 5, in block 'content'[m
+[32m+[m[32m    {% for post in posts %}[m
+[32m+[m[32mTypeError: 'Select' object is not iterable[m
+[32m+[m[32m2025-09-09 20:45:26,349 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 20:51:16,249 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 20:51:21,493 ERROR: Exception on /index [GET] [in C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+ Traceback (most recent call last):[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+     response = self.full_dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+[32m+[m[32m               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+     rv = self.handle_user_exception(e)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+     rv = self.dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+     return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 86, in edit_profile[m
+[31m-    db.session.commit()[m
+[31m-    ~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\scoping.py", line 599, in commit[m
+[31m-    return self._proxied.commit()[m
+[31m-           ~~~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2032, in commit[m
+[31m-    trans.commit(_to_root=True)[m
+[31m-    ~~~~~~~~~~~~^^^^^^^^^^^^^^^[m
+[31m-  File "<string>", line 2, in commit[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 137, in _go[m
+[31m-    ret_value = fn(self, *arg, **kw)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 1313, in commit[m
+[31m-    self._prepare_impl()[m
+[31m-    ~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "<string>", line 2, in _prepare_impl[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 137, in _go[m
+[31m-    ret_value = fn(self, *arg, **kw)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 1288, in _prepare_impl[m
+[31m-    self.session.flush()[m
+[31m-    ~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4345, in flush[m
+[31m-    self._flush(objects)[m
+[31m-    ~~~~~~~~~~~^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4480, in _flush[m
+[31m-    with util.safe_reraise():[m
+[31m-         ~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 224, in __exit__[m
+[31m-    raise exc_value.with_traceback(exc_tb)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4441, in _flush[m
+[31m-    flush_context.execute()[m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\unitofwork.py", line 466, in execute[m
+[31m-    rec.execute(self)[m
+[31m-    ~~~~~~~~~~~^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\unitofwork.py", line 642, in execute[m
+[31m-    util.preloaded.orm_persistence.save_obj([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        self.mapper,[m
+[31m-        ^^^^^^^^^^^^[m
+[31m-        uow.states_for_mapper_hierarchy(self.mapper, False, False),[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-        uow,[m
+[31m-        ^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\persistence.py", line 85, in save_obj[m
+[31m-    _emit_update_statements([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        base_mapper,[m
+[31m-        ^^^^^^^^^^^^[m
+[31m-    ...<3 lines>...[m
+[31m-        update,[m
+[31m-        ^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\persistence.py", line 912, in _emit_update_statements[m
+[31m-    c = connection.execute([m
+[31m-        statement, multiparams, execution_options=execution_options[m
+[31m-    )[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1413, in execute[m
+[31m-    return meth([m
+[31m-        self,[m
+[31m-        distilled_parameters,[m
+[31m-        execution_options or NO_OPTIONS,[m
+[31m-    )[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\sql\elements.py", line 526, in _execute_on_connection[m
+[31m-    return connection._execute_clauseelement([m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        self, distilled_params, execution_options[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1635, in _execute_clauseelement[m
+[31m-    ret = self._execute_context([m
+[31m-        dialect,[m
+[31m-    ...<8 lines>...[m
+[31m-        cache_hit=cache_hit,[m
+[31m-    )[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1840, in _execute_context[m
+[31m-    return self._exec_single_context([m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        dialect, context, statement, parameters[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1980, in _exec_single_context[m
+[31m-    self._handle_dbapi_exception([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        e, str_statement, effective_parameters, cursor, context[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2349, in _handle_dbapi_exception[m
+[31m-    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1961, in _exec_single_context[m
+[31m-    self.dialect.do_execute([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        cursor, str_statement, effective_parameters, context[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\default.py", line 944, in do_execute[m
+[31m-    cursor.execute(statement, parameters)[m
+[31m-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) UNIQUE constraint failed: user.username[m
+[31m-[SQL: UPDATE user SET username=? WHERE user.id = ?][m
+[31m-[parameters: ('syka', 8)][m
+[31m-(Background on this error at: https://sqlalche.me/e/20/gkpj)[m
+[31m-2025-09-05 20:51:43,507 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 20:51:46,577 ERROR: Exception on /edit_profile [GET] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask_login\utils.py", line 290, in decorated_view[m
+[32m+[m[32m    return current_app.ensure_sync(func)(*args, **kwargs)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\routes.py", line 17, in index[m
+[32m+[m[32m    return render_template('index.html', title='Home', posts=posts)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\templating.py", line 150, in render_template[m
+[32m+[m[32m    return _render(app, template, context)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\templating.py", line 131, in _render[m
+[32m+[m[32m    rv = template.render(context)[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 1295, in render[m
+[32m+[m[32m    self.environment.handle_exception()[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception[m
+[32m+[m[32m    raise rewrite_traceback_stack(source=source)[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\index.html", line 1, in top-level template code[m
+[32m+[m[32m    {% extends "base.html" %}[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\base.html", line 35, in top-level template code[m
+[32m+[m[32m    {% block content %}{% endblock %}[m
+[32m+[m[32m    ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\index.html", line 5, in block 'content'[m
+[32m+[m[32m    {% for post in posts %}[m
+[32m+[m[32mTypeError: 'Select' object is not iterable[m
+[32m+[m[32m2025-09-09 20:53:50,826 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 20:54:11,362 ERROR: Exception on /user/lol [GET] [in C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+ Traceback (most recent call last):[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+     response = self.full_dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+[32m+[m[32m               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+     rv = self.handle_user_exception(e)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+     rv = self.dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+     return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 81, in edit_profile[m
+[31m-    form = EditProfileForm(current_user.username)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\form.py", line 209, in __call__[m
+[31m-    return type.__call__(cls, *args, **kwargs)[m
+[31m-           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\forms.py", line 39, in __init__[m
+[31m-    super.__init__(*args, **kwargs)[m
+[31m-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^[m
+[31m-TypeError: descriptor '__init__' of 'super' object needs an argument[m
+[31m-2025-09-05 20:53:12,625 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask_login\utils.py", line 290, in decorated_view[m
+[32m+[m[32m    return current_app.ensure_sync(func)(*args, **kwargs)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\routes.py", line 70, in user[m
+[32m+[m[32m    return render_template('user.html', user=user, posts=db.session.scalars(stmt).all())[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\templating.py", line 150, in render_template[m
+[32m+[m[32m    return _render(app, template, context)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\templating.py", line 131, in _render[m
+[32m+[m[32m    rv = template.render(context)[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 1295, in render[m
+[32m+[m[32m    self.environment.handle_exception()[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception[m
+[32m+[m[32m    raise rewrite_traceback_stack(source=source)[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\user.html", line 3, in top-level template code[m
+[32m+[m[32m    {% extends "base.html" %}[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\base.html", line 35, in top-level template code[m
+[32m+[m[32m    {% block content %}{% endblock %}[m
+[32m+[m[32m    ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\user.html", line 21, in block 'content'[m
+[32m+[m[32m    {% include '_post.html' %}[m
+[32m+[m[32m    ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\_post.html", line 5, in top-level template code[m
+[32m+[m[32m    <td><img src="{{ post.author.avatar(32) }}"></td>[m
+[32m+[m[32m    ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 490, in getattr[m
+[32m+[m[32m    return getattr(obj, attribute)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32mjinja2.exceptions.UndefinedError: 'bool object' has no attribute 'author'[m
+[32m+[m[32m2025-09-10 15:13:17,247 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[1mdiff --git a/logs/microblog.log.3 b/logs/microblog.log.3[m
+[1mindex f58c9e6..26ba86e 100644[m
+[1m--- a/logs/microblog.log.3[m
+[1m+++ b/logs/microblog.log.3[m
+[36m@@ -1,173 +1,116 @@[m
+[31m-2025-09-05 20:32:19,141 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 20:32:31,450 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 20:32:58,169 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 20:33:45,182 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 20:34:04,460 ERROR: Exception on /edit_profile [POST] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[32m+[m[32m2025-09-09 19:25:41,053 ERROR: Exception on / [GET] [in C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+ Traceback (most recent call last):[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1961, in _exec_single_context[m
+[31m-    self.dialect.do_execute([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        cursor, str_statement, effective_parameters, context[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\default.py", line 944, in do_execute[m
+[31m-    cursor.execute(statement, parameters)[m
+[31m-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-sqlite3.IntegrityError: UNIQUE constraint failed: user.username[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 475, in __getattr__[m
+[32m+[m[32m    return getattr(self.comparator, key)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 1413, in __getattr__[m
+[32m+[m[32m    return self._fallback_getattr(key)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 1382, in _fallback_getattr[m
+[32m+[m[32m    raise AttributeError(key)[m
+[32m+[m[32mAttributeError: id[m
+ [m
+ The above exception was the direct cause of the following exception:[m
+ [m
+ Traceback (most recent call last):[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+     response = self.full_dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+[32m+[m[32m               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+     rv = self.handle_user_exception(e)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+     rv = self.dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+     return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 85, in edit_profile[m
+[31m-    db.session.commit()[m
+[31m-    ~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\scoping.py", line 599, in commit[m
+[31m-    return self._proxied.commit()[m
+[31m-           ~~~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2032, in commit[m
+[31m-    trans.commit(_to_root=True)[m
+[31m-    ~~~~~~~~~~~~^^^^^^^^^^^^^^^[m
+[31m-  File "<string>", line 2, in commit[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 137, in _go[m
+[31m-    ret_value = fn(self, *arg, **kw)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 1313, in commit[m
+[31m-    self._prepare_impl()[m
+[31m-    ~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "<string>", line 2, in _prepare_impl[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 137, in _go[m
+[31m-    ret_value = fn(self, *arg, **kw)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 1288, in _prepare_impl[m
+[31m-    self.session.flush()[m
+[31m-    ~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4345, in flush[m
+[31m-    self._flush(objects)[m
+[31m-    ~~~~~~~~~~~^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4480, in _flush[m
+[31m-    with util.safe_reraise():[m
+[31m-         ~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 224, in __exit__[m
+[31m-    raise exc_value.with_traceback(exc_tb)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4441, in _flush[m
+[31m-    flush_context.execute()[m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\unitofwork.py", line 466, in execute[m
+[31m-    rec.execute(self)[m
+[31m-    ~~~~~~~~~~~^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\unitofwork.py", line 642, in execute[m
+[31m-    util.preloaded.orm_persistence.save_obj([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        self.mapper,[m
+[31m-        ^^^^^^^^^^^^[m
+[31m-        uow.states_for_mapper_hierarchy(self.mapper, False, False),[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-        uow,[m
+[31m-        ^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\persistence.py", line 85, in save_obj[m
+[31m-    _emit_update_statements([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        base_mapper,[m
+[31m-        ^^^^^^^^^^^^[m
+[31m-    ...<3 lines>...[m
+[31m-        update,[m
+[31m-        ^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\persistence.py", line 912, in _emit_update_statements[m
+[31m-    c = connection.execute([m
+[31m-        statement, multiparams, execution_options=execution_options[m
+[31m-    )[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1413, in execute[m
+[31m-    return meth([m
+[31m-        self,[m
+[31m-        distilled_parameters,[m
+[31m-        execution_options or NO_OPTIONS,[m
+[31m-    )[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\sql\elements.py", line 526, in _execute_on_connection[m
+[31m-    return connection._execute_clauseelement([m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        self, distilled_params, execution_options[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1635, in _execute_clauseelement[m
+[31m-    ret = self._execute_context([m
+[31m-        dialect,[m
+[31m-    ...<8 lines>...[m
+[31m-        cache_hit=cache_hit,[m
+[31m-    )[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1840, in _execute_context[m
+[31m-    return self._exec_single_context([m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        dialect, context, statement, parameters[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1980, in _exec_single_context[m
+[31m-    self._handle_dbapi_exception([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        e, str_statement, effective_parameters, cursor, context[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2349, in _handle_dbapi_exception[m
+[31m-    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1961, in _exec_single_context[m
+[31m-    self.dialect.do_execute([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        cursor, str_statement, effective_parameters, context[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\default.py", line 944, in do_execute[m
+[31m-    cursor.execute(statement, parameters)[m
+[31m-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) UNIQUE constraint failed: user.username[m
+[31m-[SQL: UPDATE user SET username=?, about_me=? WHERE user.id = ?][m
+[31m-[parameters: ('syka', 'I am lol.', 8)][m
+[31m-(Background on this error at: https://sqlalche.me/e/20/gkpj)[m
+[31m-2025-09-05 20:37:29,461 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 20:37:32,670 ERROR: Exception on /edit_profile [GET] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask_login\utils.py", line 290, in decorated_view[m
+[32m+[m[32m    return current_app.ensure_sync(func)(*args, **kwargs)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\routes.py", line 18, in index[m
+[32m+[m[32m    posts = db.session.scalars(sa.select(Post).filter(user.is_following(Post.author))).all()[m
+[32m+[m[32m                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\models.py", line 74, in is_following[m
+[32m+[m[32m    query = self.following.select().where(User.id == user.id)[m
+[32m+[m[32m                                                     ^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 477, in __getattr__[m
+[32m+[m[32m    raise AttributeError([m
+[32m+[m[32mAttributeError: Neither 'InstrumentedAttribute' object nor 'Comparator' object associated with Post.author has an attribute 'id'[m
+[32m+[m[32m2025-09-09 19:27:36,775 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 20:33:01,454 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 20:33:04,662 ERROR: Exception on /user/nicolas [GET] [in C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+ Traceback (most recent call last):[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 475, in __getattr__[m
+[32m+[m[32m    return getattr(self.comparator, key)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 1413, in __getattr__[m
+[32m+[m[32m    return self._fallback_getattr(key)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 1382, in _fallback_getattr[m
+[32m+[m[32m    raise AttributeError(key)[m
+[32m+[m[32mAttributeError: username[m
+[32m+[m
+[32m+[m[32mThe above exception was the direct cause of the following exception:[m
+[32m+[m
+[32m+[m[32mTraceback (most recent call last):[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+[32m+[m[32m    response = self.full_dispatch_request()[m
+[32m+[m[32m               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+[32m+[m[32m    rv = self.handle_user_exception(e)[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+[32m+[m[32m    rv = self.dispatch_request()[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+[32m+[m[32m    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask_login\utils.py", line 290, in decorated_view[m
+[32m+[m[32m    return current_app.ensure_sync(func)(*args, **kwargs)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\routes.py", line 72, in user[m
+[32m+[m[32m    posts = post_query.where(Post.author.username == username).all()[m
+[32m+[m[32m                             ^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 477, in __getattr__[m
+[32m+[m[32m    raise AttributeError([m
+[32m+[m[32mAttributeError: Neither 'InstrumentedAttribute' object nor 'Comparator' object associated with Post.author has an attribute 'username'[m
+[32m+[m[32m2025-09-09 20:44:20,752 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 20:44:27,807 ERROR: Exception on /index [GET] [in C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[32m+[m[32mTraceback (most recent call last):[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+     response = self.full_dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+[32m+[m[32m               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+     rv = self.handle_user_exception(e)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+     rv = self.dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+     return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 92, in edit_profile[m
+[31m-    return render_template('edit_profile.html', form=form)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\templating.py", line 150, in render_template[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask_login\utils.py", line 290, in decorated_view[m
+[32m+[m[32m    return current_app.ensure_sync(func)(*args, **kwargs)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\routes.py", line 17, in index[m
+[32m+[m[32m    return render_template('index.html', title='Home', posts=posts)[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\templating.py", line 150, in render_template[m
+     return _render(app, template, context)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\templating.py", line 131, in _render[m
+[32m+[m[32m           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\flask\templating.py", line 131, in _render[m
+     rv = template.render(context)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 1295, in render[m
+[32m+[m[32m         ^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 1295, in render[m
+     self.environment.handle_exception()[m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception[m
+     raise rewrite_traceback_stack(source=source)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\templates\edit_profile.html", line 3, in top-level template code[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\index.html", line 1, in top-level template code[m
+     {% extends "base.html" %}[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\templates\base.html", line 35, in top-level template code[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\base.html", line 35, in top-level template code[m
+     {% block content %}{% endblock %}[m
+[31m-    ^^^^^^^^^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\templates\edit_profile.html", line 11, in block 'content'[m
+[31m-    <!--      {{ form.check_username(current_user_username) }}-->[m
+     ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\forms.py", line 43, in check_username[m
+[31m-    raise ValidationError('Username already existed.')[m
+[31m-wtforms.validators.ValidationError: Username already existed.[m
+[32m+[m[32m  File "C:\Users\artem\py_projects\microblog\app\templates\index.html", line 5, in block 'content'[m
+[32m+[m[32m    {% for post in posts %}[m
+[32m+[m[32mTypeError: 'Select' object is not iterable[m
+[1mdiff --git a/logs/microblog.log.4 b/logs/microblog.log.4[m
+[1mindex c08c402..482ab9e 100644[m
+[1m--- a/logs/microblog.log.4[m
+[1m+++ b/logs/microblog.log.4[m
+[36m@@ -1,4 +1,4 @@[m
+[31m-2025-09-05 20:26:25,642 ERROR: Exception on /edit_profile [GET] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[32m+[m[32m2025-09-05 21:18:51,830 ERROR: Exception on /edit_profile [POST] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+ Traceback (most recent call last):[m
+   File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+     response = self.full_dispatch_request()[m
+[36m@@ -9,162 +9,93 @@[m [mTraceback (most recent call last):[m
+   File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+     return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 91, in edit_profile[m
+[31m-    return render_template('edit_profile.html', form=form, current_user_username=current_user.username)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\templating.py", line 149, in render_template[m
+[31m-    template = app.jinja_env.get_or_select_template(template_name_or_list)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 1087, in get_or_select_template[m
+[31m-    return self.get_template(template_name_or_list, parent, globals)[m
+[31m-           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 1016, in get_template[m
+[31m-    return self._load_template(name, globals)[m
+[31m-           ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 975, in _load_template[m
+[31m-    template = self.loader.load(self, name, self.make_globals(globals))[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\jinja2\loaders.py", line 138, in load[m
+[31m-    code = environment.compile(source, name, filename)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 771, in compile[m
+[31m-    self.handle_exception(source=source_hint)[m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\jinja2\environment.py", line 942, in handle_exception[m
+[31m-    raise rewrite_traceback_stack(source=source)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\templates\edit_profile.html", line 12, in template[m
+[31m-    <!--        {% form.check_username(current_user_username) %}-->[m
+[31m-    ^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-jinja2.exceptions.TemplateSyntaxError: Encountered unknown tag 'form'. Jinja was looking for the following tags: 'endfor' or 'else'. The innermost block that needs to be closed is 'for'.[m
+[31m-2025-09-05 20:30:59,468 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 20:31:06,176 ERROR: Exception on /edit_profile [POST] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[31m-Traceback (most recent call last):[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1961, in _exec_single_context[m
+[31m-    self.dialect.do_execute([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        cursor, str_statement, effective_parameters, context[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\default.py", line 944, in do_execute[m
+[31m-    cursor.execute(statement, parameters)[m
+[31m-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-sqlite3.IntegrityError: UNIQUE constraint failed: user.username[m
+[31m-[m
+[31m-The above exception was the direct cause of the following exception:[m
+[31m-[m
+[31m-Traceback (most recent call last):[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+[31m-    response = self.full_dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+[31m-    rv = self.handle_user_exception(e)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+[31m-    rv = self.dispatch_request()[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+[31m-    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 85, in edit_profile[m
+[31m-    db.session.commit()[m
+[31m-    ~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\scoping.py", line 599, in commit[m
+[31m-    return self._proxied.commit()[m
+[31m-           ~~~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2032, in commit[m
+[31m-    trans.commit(_to_root=True)[m
+[31m-    ~~~~~~~~~~~~^^^^^^^^^^^^^^^[m
+[31m-  File "<string>", line 2, in commit[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 137, in _go[m
+[31m-    ret_value = fn(self, *arg, **kw)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 1313, in commit[m
+[31m-    self._prepare_impl()[m
+[31m-    ~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "<string>", line 2, in _prepare_impl[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 137, in _go[m
+[31m-    ret_value = fn(self, *arg, **kw)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 1288, in _prepare_impl[m
+[31m-    self.session.flush()[m
+[31m-    ~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4345, in flush[m
+[31m-    self._flush(objects)[m
+[31m-    ~~~~~~~~~~~^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4480, in _flush[m
+[31m-    with util.safe_reraise():[m
+[31m-         ~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 224, in __exit__[m
+[31m-    raise exc_value.with_traceback(exc_tb)[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4441, in _flush[m
+[31m-    flush_context.execute()[m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\unitofwork.py", line 466, in execute[m
+[31m-    rec.execute(self)[m
+[31m-    ~~~~~~~~~~~^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\unitofwork.py", line 642, in execute[m
+[31m-    util.preloaded.orm_persistence.save_obj([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        self.mapper,[m
+[31m-        ^^^^^^^^^^^^[m
+[31m-        uow.states_for_mapper_hierarchy(self.mapper, False, False),[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-        uow,[m
+[31m-        ^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\persistence.py", line 85, in save_obj[m
+[31m-    _emit_update_statements([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        base_mapper,[m
+[31m-        ^^^^^^^^^^^^[m
+[31m-    ...<3 lines>...[m
+[31m-        update,[m
+[31m-        ^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\persistence.py", line 912, in _emit_update_statements[m
+[31m-    c = connection.execute([m
+[31m-        statement, multiparams, execution_options=execution_options[m
+[31m-    )[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1413, in execute[m
+[31m-    return meth([m
+[31m-        self,[m
+[31m-        distilled_parameters,[m
+[31m-        execution_options or NO_OPTIONS,[m
+[31m-    )[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\sql\elements.py", line 526, in _execute_on_connection[m
+[31m-    return connection._execute_clauseelement([m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        self, distilled_params, execution_options[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1635, in _execute_clauseelement[m
+[31m-    ret = self._execute_context([m
+[31m-        dialect,[m
+[31m-    ...<8 lines>...[m
+[31m-        cache_hit=cache_hit,[m
+[31m-    )[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1840, in _execute_context[m
+[31m-    return self._exec_single_context([m
+[31m-           ~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        dialect, context, statement, parameters[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1980, in _exec_single_context[m
+[31m-    self._handle_dbapi_exception([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        e, str_statement, effective_parameters, cursor, context[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2349, in _handle_dbapi_exception[m
+[31m-    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1961, in _exec_single_context[m
+[31m-    self.dialect.do_execute([m
+[31m-    ~~~~~~~~~~~~~~~~~~~~~~~^[m
+[31m-        cursor, str_statement, effective_parameters, context[m
+[31m-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-    )[m
+[31m-    ^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\default.py", line 944, in do_execute[m
+[31m-    cursor.execute(statement, parameters)[m
+[31m-    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) UNIQUE constraint failed: user.username[m
+[31m-[SQL: UPDATE user SET username=?, about_me=? WHERE user.id = ?][m
+[31m-[parameters: ('syka', 'I am lol.', 8)][m
+[31m-(Background on this error at: https://sqlalche.me/e/20/gkpj)[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 82, in edit_profile[m
+[32m+[m[32m    if form.validate_on_submit():[m
+[32m+[m[32m       ~~~~~~~~~~~~~~~~~~~~~~~^^[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask_wtf\form.py", line 86, in validate_on_submit[m
+[32m+[m[32m    return self.is_submitted() and self.validate(extra_validators=extra_validators)[m
+[32m+[m[32m                                   ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\form.py", line 330, in validate[m
+[32m+[m[32m    return super().validate(extra)[m
+[32m+[m[32m           ~~~~~~~~~~~~~~~~^^^^^^^[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\form.py", line 147, in validate[m
+[32m+[m[32m    if not field.validate(self, extra):[m
+[32m+[m[32m           ~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\fields\core.py", line 234, in validate[m
+[32m+[m[32m    stop_validation = self._run_validation_chain(form, chain)[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\fields\core.py", line 254, in _run_validation_chain[m
+[32m+[m[32m    validator(form, self)[m
+[32m+[m[32m    ~~~~~~~~~^^^^^^^^^^^^[m
+[32m+[m[32mTypeError: EditProfileForm.validate_username() takes 1 positional argument but 2 were given[m
+[32m+[m[32m2025-09-05 21:22:08,567 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-05 21:22:32,637 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-05 21:25:26,633 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 13:22:18,324 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 13:22:46,599 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 13:27:34,968 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 13:27:59,302 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 13:30:33,960 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 13:36:47,096 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 13:37:07,468 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 13:38:48,025 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 13:46:26,307 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 13:50:13,272 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 15:12:38,446 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 15:13:14,247 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 15:14:30,724 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 15:16:41,402 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 15:19:43,852 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 15:20:37,736 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 15:20:46,325 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 15:26:23,579 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 15:45:20,562 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 15:58:26,499 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 16:01:09,327 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 16:01:56,562 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 16:02:02,703 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 16:09:35,317 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 16:09:40,825 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 16:11:23,432 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-07 16:16:09,906 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 17:44:15,412 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 17:44:50,656 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 17:45:47,122 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:09:28,031 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:09:36,999 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:16:53,765 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:17:46,402 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:19:30,224 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:32:36,844 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:32:52,718 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:33:06,080 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:38:55,896 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:39:20,077 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:40:14,940 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:40:33,065 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:40:42,309 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:44:09,598 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:44:30,682 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:44:40,028 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:48:33,458 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 18:48:38,096 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 19:33:47,451 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 19:34:55,977 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 19:35:03,656 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 19:35:26,987 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 19:40:16,756 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 19:42:15,160 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 19:42:33,574 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 19:43:25,734 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 19:43:30,473 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 19:43:35,776 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 22:40:20,054 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-08 23:05:24,893 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 10:40:21,968 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 18:21:59,560 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 18:22:13,345 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 18:23:20,071 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 18:24:13,443 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 18:28:22,429 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 18:46:11,132 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 18:47:21,234 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-09 19:25:36,149 INFO: Microblog startup [in C:\Users\artem\py_projects\microblog\app\__init__.py:47][m
+[1mdiff --git a/logs/microblog.log.5 b/logs/microblog.log.5[m
+[1mindex c6c3abc..54cd0d8 100644[m
+[1m--- a/logs/microblog.log.5[m
+[1m+++ b/logs/microblog.log.5[m
+[36m@@ -1,4 +1,25 @@[m
+[31m-2025-09-05 19:41:20,913 ERROR: Exception on /edit_profile [POST] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[32m+[m[32m2025-09-05 20:53:17,787 ERROR: Exception on /edit_profile [GET] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[32m+[m[32mTraceback (most recent call last):[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+[32m+[m[32m    response = self.full_dispatch_request()[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request[m
+[32m+[m[32m    rv = self.handle_user_exception(e)[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request[m
+[32m+[m[32m    rv = self.dispatch_request()[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+[32m+[m[32m    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+[32m+[m[32m           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 81, in edit_profile[m
+[32m+[m[32m    form = EditProfileForm(current_user.username)[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\form.py", line 209, in __call__[m
+[32m+[m[32m    return type.__call__(cls, *args, **kwargs)[m
+[32m+[m[32m           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\app\forms.py", line 39, in __init__[m
+[32m+[m[32m    super.__init__(*args, **kwargs)[m
+[32m+[m[32m    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^[m
+[32m+[m[32mTypeError: descriptor '__init__' of 'super' object needs an argument[m
+[32m+[m[32m2025-09-05 20:54:15,507 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-05 20:54:31,987 ERROR: Exception on /edit_profile [POST] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+ Traceback (most recent call last):[m
+   File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1961, in _exec_single_context[m
+     self.dialect.do_execute([m
+[36m@@ -130,9 +151,9 @@[m [mTraceback (most recent call last):[m
+     cursor.execute(statement, parameters)[m
+     ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^[m
+ sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) UNIQUE constraint failed: user.username[m
+[31m-[SQL: UPDATE user SET username=?, about_me=? WHERE user.id = ?][m
+[31m-[parameters: ('syka', 'I am lol.', 8)][m
+[32m+[m[32m[SQL: UPDATE user SET username=? WHERE user.id = ?][m
+[32m+[m[32m[parameters: ('syka', 8)][m
+ (Background on this error at: https://sqlalche.me/e/20/gkpj)[m
+[31m-2025-09-05 19:50:53,076 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 20:22:09,767 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 20:26:21,471 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-05 21:00:37,349 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-05 21:01:31,177 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-05 21:18:44,884 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[1mdiff --git a/logs/microblog.log.6 b/logs/microblog.log.6[m
+[1mindex abfc5b8..2a33f67 100644[m
+[1m--- a/logs/microblog.log.6[m
+[1m+++ b/logs/microblog.log.6[m
+[36m@@ -1,5 +1,5 @@[m
+[31m-2025-09-05 18:58:55,043 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 19:00:01,496 ERROR: Exception on /edit_profile [POST] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[32m+[m[32m2025-09-05 20:44:24,651 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-05 20:44:33,419 ERROR: Exception on /edit_profile [POST] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+ Traceback (most recent call last):[m
+   File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1961, in _exec_single_context[m
+     self.dialect.do_execute([m
+[36m@@ -25,7 +25,7 @@[m [mTraceback (most recent call last):[m
+   File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+     return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 85, in edit_profile[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 86, in edit_profile[m
+     db.session.commit()[m
+     ~~~~~~~~~~~~~~~~~^^[m
+   File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\sqlalchemy\orm\scoping.py", line 599, in commit[m
+[36m@@ -131,15 +131,11 @@[m [mTraceback (most recent call last):[m
+     cursor.execute(statement, parameters)[m
+     ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^[m
+ sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) UNIQUE constraint failed: user.username[m
+[31m-[SQL: UPDATE user SET username=?, about_me=? WHERE user.id = ?][m
+[31m-[parameters: ('vlada', 'ϸ� � �����', 7)][m
+[32m+[m[32m[SQL: UPDATE user SET username=? WHERE user.id = ?][m
+[32m+[m[32m[parameters: ('syka', 8)][m
+ (Background on this error at: https://sqlalche.me/e/20/gkpj)[m
+[31m-2025-09-05 19:18:38,026 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 19:18:55,647 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 19:31:52,506 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 19:38:21,328 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 19:39:59,425 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[31m-2025-09-05 19:40:13,203 ERROR: Exception on /edit_profile [POST] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+[32m+[m[32m2025-09-05 20:51:43,507 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m2025-09-05 20:51:46,577 ERROR: Exception on /edit_profile [GET] [in C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py:875][m
+ Traceback (most recent call last):[m
+   File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app[m
+     response = self.full_dispatch_request()[m
+[36m@@ -150,10 +146,13 @@[m [mTraceback (most recent call last):[m
+   File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request[m
+     return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return][m
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 83, in edit_profile[m
+[31m-    if form.check_username(current_user.username):[m
+[31m-       ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^[m
+[31m-  File "C:\Users\KAP\PyProjects\microblog\app\forms.py", line 41, in check_username[m
+[31m-    raise ValidationError('Username already existed.')[m
+[31m-wtforms.validators.ValidationError: Username already existed.[m
+[31m-2025-09-05 19:40:53,007 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\app\routes.py", line 81, in edit_profile[m
+[32m+[m[32m    form = EditProfileForm(current_user.username)[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\venv\Lib\site-packages\wtforms\form.py", line 209, in __call__[m
+[32m+[m[32m    return type.__call__(cls, *args, **kwargs)[m
+[32m+[m[32m           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^[m
+[32m+[m[32m  File "C:\Users\KAP\PyProjects\microblog\app\forms.py", line 39, in __init__[m
+[32m+[m[32m    super.__init__(*args, **kwargs)[m
+[32m+[m[32m    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^[m
+[32m+[m[32mTypeError: descriptor '__init__' of 'super' object needs an argument[m
+[32m+[m[32m2025-09-05 20:53:12,625 INFO: Microblog startup [in C:\Users\KAP\PyProjects\microblog\app\__init__.py:47][m
+[1mdiff --git a/microblog.py b/microblog.py[m
+[1mindex 9cd0214..84aaa3c 100644[m
+[1m--- a/microblog.py[m
+[1m+++ b/microblog.py[m
+[36m@@ -1,8 +1,10 @@[m
+ import sqlalchemy as sa[m
+ import sqlalchemy.orm as so[m
+ from app import app, db[m
+[31m-from app.models import User, Post[m
+[32m+[m[32mfrom app.models import User, Post, followers[m
+ [m
+[31m-@app.shell_context_processors[m
+[32m+[m
+[32m+[m[32m@app.shell_context_processor[m
+ def make_shell_context():[m
+[32m+[m[32m    print('shell context processor is called')[m
+     return {'sa': sa, 'so': so, 'db': db, 'User': User, 'Post': Post}[m
+\ No newline at end of file[m

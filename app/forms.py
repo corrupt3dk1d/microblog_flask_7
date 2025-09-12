@@ -43,3 +43,7 @@ class EditProfileForm(FlaskForm):
         user = db.session.scalar(sa.select(User).where(User.username == self.username.data))  # почему self.username.data а не username.data??
         if user and user.username != self.original_username:
             raise ValidationError('Username already existed.')
+
+
+class EmptyForm(FlaskForm):
+    submit = SubmitField()
